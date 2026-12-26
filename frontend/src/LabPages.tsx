@@ -64,7 +64,7 @@ function Compare({ run, runs }: { run: Run; runs: Run[] }) {
   </div>;
 }
 
-export function RunsPage({ runs, running, onNew, onSelect }: { runs: Run[]; running: boolean; onNew: () => void; onSelect: (id: string) => void }) {
+export function RunsPage({ runs, running, onNew, onSelect }: { runs: Run[]; running: boolean; onNew?: () => void; onSelect: (id: string) => void }) {
   const [mode, setMode] = useState('all');
   const [count, setCount] = useState(6);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -90,7 +90,7 @@ export function RunsPage({ runs, running, onNew, onSelect }: { runs: Run[]; runn
           <span className="run-scores">{run.providers.map((provider, index) => <span key={provider}><ModelName provider={provider} index={index} /><strong>{pct(run.summary[provider]?.accuracy)}</strong></span>)}</span>
           <small className="run-state">{run.completed} answers{run.status !== 'completed' && `, ${run.status.replaceAll('_', ' ')}`}</small>
         </button>)}</div>}
-        {!filtered.length && <div className="empty"><h2>{mode === 'all' ? 'No runs yet' : 'No runs in this view'}</h2><p>{mode === 'all' ? 'Run a benchmark to compare predictions and save the conditions behind each score.' : 'Choose another filter or start a new run.'}</p><button className="button primary" disabled={running} onClick={onNew}>Start a run</button></div>}
+        {!filtered.length && <div className="empty"><h2>{mode === 'all' ? 'No runs yet' : 'No runs in this view'}</h2><p>{mode === 'all' ? 'Run a benchmark to compare predictions and save the conditions behind each score.' : onNew ? 'Choose another filter or start a new run.' : 'Choose another filter.'}</p>{onNew && <button className="button primary" disabled={running} onClick={onNew}>Start a run</button>}</div>}
         {filtered.length > 0 && <div className="more"><span>{Math.min(count, filtered.length)} of {filtered.length} runs shown</span>{count < filtered.length && <button className="button secondary" onClick={() => setCount(c => c + 6)}>Show {Math.min(6, filtered.length - count)} more runs <ChevronDown size={15} /></button>}</div>}
       </div>
 

@@ -60,6 +60,7 @@ input[type='radio'], input[type='checkbox'] { width: 18px; height: 18px; flex: n
 .model-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 450; white-space: nowrap; }
 .model-name::before { content: ''; width: .72em; height: .72em; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff9, transparent 42%), var(--a-fill); }
 .model-name.b::before { background: radial-gradient(circle at 34% 28%, #fff9, transparent 42%), var(--b-fill); }
+.public-note { margin: 56px auto 0; padding: 0 var(--gutter); font-size: .9rem; color: var(--soft); max-width: 76ch; text-align: center; text-wrap: balance; }
 .small-note { margin-top: 18px; font-size: .86rem; color: var(--soft); max-width: 72ch; }
 .quiet { color: var(--soft); }
 .empty { padding: 48px 0; color: var(--soft); }
