@@ -19,7 +19,11 @@ Running it again while Mizan is active prints the existing workspace URL and exi
 
 Open **http://127.0.0.1:5178**. API documentation: **http://127.0.0.1:8018/docs**. Ctrl+C stops the UI, API and configured local scorer. Run one backend process; the local benchmark runner is not a distributed worker queue.
 
-The UI uses a pearl-and-indigo theme with a floating glass navigation layer and opaque reading/results surfaces. Overview introduces the three-language comparison; Dataset presents a policy atlas; Runs keeps an expandable experiment journal; Method offers an interactive protocol map with one chapter open at a time. Language breakdowns, detailed metrics, clause results and the confusion matrix open on demand. Dataset browsing reveals six clauses at a time; run history starts with four records.
+The overview opens on a balance: one model sits on each pan, and the beam tilts by the measure you choose (accuracy, response time, API cost or language agreement). A sentence beside it says what the tilt means, and the beam stays level when the models tie. Below it, the clause map shows every clause of the run as a pair of balls, one per model; choose a square to read the clause in all three languages side by side. Clause list, language breakdown, response times, label errors and run details open one at a time. Runs keeps every experiment and compares any two; Method explains the protocol one chapter at a time.
+
+The balance is a set of 61 path-traced pictures, one per beam angle, in `frontend/public/balance`. `scripts/render_balance.py` makes them with Blender's Python module; the page only picks the picture that matches the run.
+
+Light and dark themes follow the system until you choose one in the top bar; the choice is remembered in this browser.
 
 Navigation uses native View Transitions where supported, with a CSS fallback. Decorative motion can be paused across the app; system reduced-motion, reduced-transparency and increased-contrast preferences are respected. Mobile navigation becomes a floating bottom dock. Material placement and contextual movement follow [Apple’s Liquid Glass guidance](https://developer.apple.com/videos/play/wwdc2025/219/), adapted for the web.
 
