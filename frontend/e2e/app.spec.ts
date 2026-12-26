@@ -24,10 +24,10 @@ async function navigate(page: Page, tab: string) {
 }
 async function selectDemo(page: Page) {
   await page.getByLabel('Selected benchmark run').selectOption('demo-starter');
-  await expect(page.locator('.comparison-row').getByRole('heading', { name: 'Demo A', exact: true })).toBeVisible();
+  await expect(page.locator('.pan-label.a')).toContainText('Demo A');
 }
 
-test('overview stays concise, then reveals predictions, Arabic inspection and an export', async ({ page }) => {
+test('overview opens on the balance, then lists predictions, Arabic inspection and an export', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1100 });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -35,15 +35,13 @@ test('overview stays concise, then reveals predictions, Arabic inspection and an
   await expect(page.getByRole('heading', { name: /Compare meaning,\s*across languages\./ })).toBeVisible();
   await selectDemo(page);
   await expect(page.getByText('Demo fixtures.', { exact: true })).toBeVisible();
-  await expect(page.locator('.comparison-row')).toHaveCount(2);
-  await expect(page.locator('.result-workspace')).toHaveCount(0);
+  await expect(page.locator('.pan-label')).toHaveCount(2);
+  await expect(page.locator('.cell')).toHaveCount(60);
   await expect(page.locator('.clause-table')).toHaveCount(0);
   await expect(page.locator('.matrix-table')).toHaveCount(0);
   await page.screenshot({ path: '../artifacts/dashboard-desktop.png' });
   expect((await audit(page)).violations).toEqual([]);
-  await page.getByRole('button', { name: 'Explore results', exact: true }).click();
-  await page.getByRole('button', { name: 'Predictions', exact: true }).click();
-  await page.getByText('More filters', { exact: true }).click();
+  await page.getByRole('button', { name: 'Clause list', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Show misses' }).check();
   await expect(page.locator('.clause-table tbody tr')).toHaveCount(6);
   await page.getByRole('button', { name: 'Show 2 more clauses' }).click();
@@ -83,7 +81,7 @@ test('a demo run finishes with real backend progress and a labelled export', asy
   await dialog.getByLabel('Dataset size').selectOption('5');
   await dialog.getByRole('button', { name: 'Run demo benchmark', exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByText(/30 classifications · fixture replay/)).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText(/30 classifications, fixture replay, completed/)).toBeVisible({ timeout: 10000 });
   const href = await page.getByRole('link', { name: 'Export', exact: true }).getAttribute('href');
   const run = await (await page.request.get(href!)).json();
   expect(run.mode).toBe('demo');
@@ -92,31 +90,78 @@ test('a demo run finishes with real backend progress and a labelled export', asy
   expect(run.demo_note).toContain('Illustrative');
 });
 
-test('results show one requested view at a time and close back to the comparison', async ({ page }) => {
+test('the balance weighs each measure and explains the tilt in words', async ({ page }) => {
+  const response = await page.request.get('/api/runs/demo-starter');
+  const run: Run = await response.json();
   await page.goto('/');
   await selectDemo(page);
-  const explore = page.locator('button[aria-controls="result-workspace"]');
-  await explore.focus();
-  await page.keyboard.press('Enter');
-  await expect(explore).toHaveAttribute('aria-expanded', 'true');
+  const explain = page.locator('.explain');
+  const left = page.locator('.pan-label.a'), right = page.locator('.pan-label.b');
+  const [a, b] = run.providers.map(provider => run.summary[provider]);
+  await expect(explain).toContainText(`${Math.max(a.correct!, b.correct!)} against ${Math.min(a.correct!, b.correct!)} of 60`);
+  await page.getByRole('radio', { name: /Response time/ }).focus();
+  await page.keyboard.press('Space');
+  await expect(explain).toContainText('Demo B takes');
+  await expect(left).toContainText(`${Math.round(a.p50_latency_ms!)} ms`);
+  // The slower model's pan comes to rest lower.
+  await expect.poll(async () => (await right.boundingBox())!.y - (await left.boundingBox())!.y).toBeGreaterThan(60);
+  await page.getByRole('radio', { name: /API cost/ }).check();
+  await expect(explain).toContainText('Neither model spent anything');
+});
+
+test('results show one requested view at a time', async ({ page }) => {
+  await page.goto('/');
+  await selectDemo(page);
   await expect(page.locator('.result-view')).toHaveCount(1);
-  const language = page.getByRole('button', { name: 'Languages', exact: true });
-  await expect(language).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.clause-table')).toHaveCount(0);
   await expect(page.locator('.matrix-table')).toHaveCount(0);
-  for (const name of ['Predictions', 'Label errors', 'Run details', 'Languages']) {
-    const view = page.getByRole('button', { name, exact: true });
+  const views = page.getByRole('group', { name: 'Result views' });
+  for (const name of ['Clause list', 'Label errors', 'Run details', 'Languages', 'Response time', 'Clause map']) {
+    const view = views.getByRole('button', { name, exact: true });
     await view.focus();
     await page.keyboard.press('Enter');
     await expect(view).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.result-view')).toHaveCount(1);
-    await expect(page.locator('.clause-table')).toHaveCount(name === 'Predictions' ? 1 : 0);
+    await expect(page.locator('.clause-table')).toHaveCount(name === 'Clause list' ? 1 : 0);
     await expect(page.locator('.matrix-table')).toHaveCount(name === 'Label errors' ? 1 : 0);
+    expect((await audit(page)).violations).toEqual([]);
   }
+});
+
+test('the clause map works by keyboard and opens all three languages together', async ({ page }) => {
+  await page.goto('/');
+  await selectDemo(page);
+  const first = page.locator('.cell').first();
+  await first.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  const focused = page.locator('.cell:focus');
+  await expect(focused).toHaveAttribute('aria-label', /-ar\. Demo A: /);
+  await expect(page.locator('.map-reading p')).toHaveAttribute('lang', 'ar');
+  const id = (await focused.getAttribute('data-id'))!;
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('article')).toHaveCount(3);
+  await expect(dialog.locator('article.chosen code')).toHaveText(id);
   expect((await audit(page)).violations).toEqual([]);
-  await page.getByRole('button', { name: 'Hide results', exact: true }).click();
-  await expect(page.locator('.result-workspace')).toHaveCount(0);
-  await expect(explore).toHaveAttribute('aria-expanded', 'false');
+  await dialog.getByRole('button', { name: 'Next clause' }).click();
+  await expect(dialog.locator('article.chosen code')).not.toHaveText(id);
+  await page.keyboard.press('ArrowLeft');
+  await expect(dialog.locator('article.chosen code')).toHaveText(id);
+  await page.keyboard.press('Escape');
+  await expect(focused).toHaveAttribute('data-id', id);
+});
+
+test('the dark theme is remembered and stays accessible', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Use the dark theme' }).click();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await selectDemo(page);
+  for (const tab of ['Dataset', 'Runs', 'Method', 'Overview']) {
+    await navigate(page, tab);
+    expect((await audit(page)).violations).toEqual([]);
+  }
 });
 
 test('dataset previews change one language and class without opening the full corpus', async ({ page }) => {
@@ -135,7 +180,6 @@ test('dataset previews change one language and class without opening the full co
   await expect(page.getByRole('button', { name: 'Permission', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.clause-table')).toHaveCount(0);
   await page.getByRole('button', { name: 'Browse all clauses', exact: true }).click();
-  await page.getByText('More filters', { exact: true }).click();
   await page.getByLabel('Filter by policy class').selectOption('permission');
   await expect(page.locator('.clause-table tbody tr')).toHaveCount(6);
   await expect(page.locator('.clause-table tbody td:nth-child(3) .tag.permission')).toHaveCount(6);
@@ -170,6 +214,10 @@ test('method chapters and run conditions replace their reading pane rather than 
   await expect(details.locator('.run-provider-grid')).toHaveCount(0);
   await details.getByRole('button', { name: 'Results', exact: true }).click();
   await expect(details.locator('.run-provider-grid')).toBeVisible();
+  await details.getByRole('button', { name: 'Compare', exact: true }).click();
+  await details.getByLabel('Compare with run').selectOption('demo-starter');
+  await expect(details.locator('.compare-table tbody tr')).toHaveCount(2);
+  await expect(details.getByRole('heading', { name: /shared answers/ })).toBeVisible();
   expect((await audit(page)).violations).toEqual([]);
 });
 
@@ -245,8 +293,7 @@ for (const status of ['completed_with_errors', 'interrupted']) {
     const warning = page.locator('.error-banner');
     await expect(warning).toContainText(status === 'interrupted' ? 'partial results' : 'provider errors');
     await expect(warning).toBeVisible();
-    await page.getByRole('button', { name: 'Explore results', exact: true }).click();
-    await page.getByRole('button', { name: 'Predictions', exact: true }).click();
+    await page.getByRole('button', { name: 'Clause list', exact: true }).click();
     await expect(page.locator('.clause-table tbody tr').first()).toBeVisible();
     if (status === 'completed_with_errors') {
       const failed = fixture.results!.find(result => result.error)!;
@@ -277,17 +324,16 @@ test('a stopped run renders an unevaluated provider without inventing scores or 
   await page.route(`**/api/runs/${fixture.id}`, route => route.fulfill({ json: fixture }));
   await page.goto('/');
   await expect(page.locator('.error-banner')).toContainText('partial results');
-  const unmeasured = page.locator('.comparison-row').filter({ hasText: 'GPT' });
-  await expect(unmeasured).toContainText('Not evaluated');
-  await expect(unmeasured.locator('.comparison-value strong')).toHaveText('—');
-  await page.getByRole('button', { name: 'Explore results', exact: true }).click();
+  await expect(page.locator('.pan-label.b strong')).toHaveText('—');
+  await expect(page.locator('.explain')).toContainText('was not evaluated');
+  await page.getByRole('button', { name: 'Languages', exact: true }).click();
   const language = page.locator('.language-result').filter({ hasText: 'GPT' });
   await expect(language.locator('.bar-row strong')).toHaveText(['—', '—', '—']);
-  await expect(language.locator('.language-measures dd')).toHaveText(['—', '—', '—']);
+  await expect(language.locator('.measures dd')).toHaveText(['—', '—', '—']);
   await page.getByRole('button', { name: 'Run details', exact: true }).click();
   const conditions = page.locator('.run-detail-models article').filter({ hasText: 'GPT' });
-  await expect(conditions.locator('.language-measures dd')).toHaveText(['—', '—', '—']);
-  await page.getByRole('button', { name: 'Predictions', exact: true }).click();
+  await expect(conditions.locator('.measures dd')).toHaveText(['—', '—', '—']);
+  await page.getByRole('button', { name: 'Clause list', exact: true }).click();
   await expect(page.locator('.clause-table tbody tr')).toHaveCount(1);
   await expect(page.locator('.clause-table tbody td:nth-child(5)')).toHaveText('Not evaluated');
   await expect(page.locator('.result-view')).not.toContainText('Pending');
@@ -304,8 +350,7 @@ test('compact and expanded mobile surfaces remain accessible without document ov
     expect((await audit(page)).violations).toEqual([]);
     if (tab === 'Overview') {
       await page.screenshot({ path: '../artifacts/dashboard-mobile.png' });
-      await page.getByRole('button', { name: 'Explore results', exact: true }).click();
-      for (const name of ['Languages', 'Predictions', 'Label errors', 'Run details']) {
+      for (const name of ['Clause list', 'Languages', 'Response time', 'Label errors', 'Run details', 'Clause map']) {
         await page.getByRole('button', { name, exact: true }).click();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       }
