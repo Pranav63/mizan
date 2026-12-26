@@ -79,6 +79,10 @@ Agreement can be high even when every prediction is wrong. Failed requests can h
 
 Each run exports JSON with the rubric, protocol, dataset/prompt hashes, requested and returned model versions, individual predictions, failures and usage. CSV exports a flat prediction table. SQLite history and screenshots live under ignored `artifacts/`.
 
+## Public copy
+
+[mizan-benchmark.vercel.app](https://mizan-benchmark.vercel.app) is a read-only copy: every live run, including the one that failed, and the labelled demo. It is a set of saved files, so it has no server and no key. After `npm run build` in `frontend`, `scripts/export_public.py` writes it to `artifacts/public` and stops if it finds a local path, a key or an email address. The addresses of the model endpoints are left out.
+
 ## Research boundaries
 
 This is a **synthetic starter corpus awaiting bilingual expert review**. One run does not establish a universal model ranking. Instructions and rubrics are held constant in English, while clause language changes. These results therefore test this specific English-instruction classification setup, not Arabic instruction following in general. The unit is a policy clause, not a full PDF or document.

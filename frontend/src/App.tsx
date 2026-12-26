@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { LoaderCircle, Moon, Pause, Play, Plug, Sun } from 'lucide-react';
+import { ArrowUpRight, LoaderCircle, Moon, Pause, Play, Plug, Sun } from 'lucide-react';
 import { api } from './api';
 import type { Config, Run, Sample } from './types';
 import { LANGUAGES, Modal, Switch, Tag, active } from './ui';
@@ -13,6 +13,7 @@ const EXAMPLES: Record<string, string> = {
   ar: 'يجب على جميع الإدارات الاحتفاظ بسجلات المصروفات المعتمدة.',
   mixed: 'يجب على جميع departments الاحتفاظ بـ approved expense records.',
 };
+const SOURCE = 'https://github.com/Pranav63/mizan';
 // Open on the largest finished run with real models. Demos and quick checks come after it.
 const firstChoice = (runs: Run[]) => runs.filter(r => r.mode === 'live' && r.status === 'completed').sort((a, b) => b.completed - a.completed)[0] ?? runs[0];
 
@@ -107,8 +108,9 @@ export default function App() {
       <div className="tools">
         <button className="icon-button" aria-label={dark ? 'Use the light theme' : 'Use the dark theme'} onClick={() => { localStorage.setItem('mizan-theme', dark ? 'light' : 'dark'); change(() => setDark(!dark)); }}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
         <button className="icon-button" aria-label="Pause decorative motion" title={motionPaused ? 'Resume motion' : 'Pause motion'} aria-pressed={motionPaused} onClick={() => setMotionPaused(v => !v)}>{motionPaused ? <Play size={17} /> : <Pause size={17} />}</button>
-        <button className="icon-button" aria-label="Model connections" title="Model connections" onClick={() => setDialog('connections')}><Plug size={18} /></button>
-        <button className="button primary" disabled={!config || active(run)} onClick={() => setDialog('run')}>New run</button>
+        {config?.read_only ? <a className="button primary" href={SOURCE}>Get the code <ArrowUpRight size={16} /></a> : <>
+          <button className="icon-button" aria-label="Model connections" title="Model connections" onClick={() => setDialog('connections')}><Plug size={18} /></button>
+          <button className="button primary" disabled={!config || active(run)} onClick={() => setDialog('run')}>New run</button></>}
       </div>
     </header>
     <main id="main-content" tabIndex={-1}>
@@ -118,8 +120,9 @@ export default function App() {
         {tab === 'overview' && (run ? <Overview run={run} runs={runs} samples={samples} meta={config.dataset} still={motionPaused} onSelect={id => void selectRun(id)} onCancel={() => void cancelRun()} onExample={() => setDialog('example')} />
           : <section className="first-run"><h1>Compare meaning, across languages.</h1><p className="lead">Try the illustrative fixtures without any API call, or choose a local and a hosted model.</p><button className="button primary" onClick={() => setDialog('run')}>Start the first run</button></section>)}
         {tab === 'dataset' && <DatasetPage samples={samples} meta={config.dataset} />}
-        {tab === 'runs' && <RunsPage runs={runs} running={active(run)} onNew={() => setDialog('run')} onSelect={id => void selectRun(id)} />}
+        {tab === 'runs' && <RunsPage runs={runs} running={active(run)} onNew={config.read_only ? undefined : () => setDialog('run')} onSelect={id => void selectRun(id)} />}
         {tab === 'method' && <Method config={config} />}
+        {config.read_only && <p className="public-note">This is a public copy with saved runs. The scores are real unless a run is marked as a demo. New runs need the models, so they work only in your own copy.</p>}
       </div>}
     </main>
     {dialog === 'example' && <ExampleDialog close={() => setDialog(null)} />}
